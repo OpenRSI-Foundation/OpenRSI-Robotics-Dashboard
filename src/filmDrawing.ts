@@ -21,7 +21,7 @@ function trace(source: HTMLImageElement) {
       const hatch = (x + y) % 6 < 2 ? 0.22 : 0
       const ink = Math.min(
         1,
-        weight / 138 + dark * (0.51 + hatch) + (x % 24 === 0 || y % 24 === 0 ? 0.11 : 0),
+        weight / 88 + dark * (0.26 + hatch * 1.48) + (x % 24 === 0 || y % 24 === 0 ? 0.115 : 0),
       )
       data[j * 4] = 247 - 226 * ink
       data[j * 4 + 1] = 251 - 198 * ink
@@ -84,9 +84,8 @@ export function filmDrawing(wake: () => void) {
       if (!sheet) return
       const step = Math.PI / 25
       const mid = turn * 5 + 2
-      const start = Math.ceil(mid + 3)
+      const start = Math.ceil(mid + 1)
       const length = 2 * r * Math.tan(step / 2)
-      const visible = h - 16 - 36 * open
       c.save()
       for (let n = start; n <= mid + 12.5; n++) {
         const a = (n - mid) * step
@@ -95,21 +94,21 @@ export function filmDrawing(wake: () => void) {
           z = Math.cos(a)
         const left = t % 5 === 0 ? 0.115 : 0
         const right = t % 5 === 4 ? 0.115 : 0
-        const fade = Math.max(0, Math.min(1, (x - 0.39) / 0.42))
-        c.globalAlpha = fade * fade * (3 - 2 * fade) * (0.92 - 0.12 * open)
+        const fade = Math.max(0, Math.min(1, (x - 0.21 - open * 0.06) / 0.45))
+        c.globalAlpha = fade * fade * (3 - 2 * fade) * 0.98
         c.save()
         c.translate(r * x, y + h / 2 + depth * r * z)
         c.transform(z, -depth * x, 0, 1, 0, 0)
         c.drawImage(
           sheet,
           48 * (t + left),
-          75 - (visible * 75) / 170,
+          75 - (h * 75) / 170,
           48 * (1 - left - right),
-          (visible * 150) / 170,
+          (h * 150) / 170,
           length * (left - 0.5),
-          -visible / 2,
+          -h / 2,
           length * (1 - left - right) + 0.45,
-          visible,
+          h,
         )
         c.restore()
       }

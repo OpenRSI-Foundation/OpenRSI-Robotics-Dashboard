@@ -1,7 +1,7 @@
 // Orthographic view of a stack of turning rings. The video panels stay real DOM
-// buttons; their metalwork uses the same radius, elevation and rotation.
+// buttons; the drawing shares their radius, elevation and angle.
 import { position } from './catalog'
-import { makeEngravings, pitch, expanded, radius, flange, inclination } from './engraving'
+import { makeEngravings, pitch, expanded, projection, inclination } from './engraving'
 
 export { crown, foot } from './engraving'
 export const lengthOf = (n: number) => (n - 1) * pitch + expanded
@@ -31,11 +31,16 @@ export function makePillar(
     elapsed = 0,
     frame = 0,
     pulse = 0
+  let resumeTimer = 0
   let dirty = true
   let aligned = 0
   const quiet = matchMedia(reduced)
   const art = makeEngravings(stage, wake)
   function wake() {
+    if (resumeTimer) {
+      window.clearTimeout(resumeTimer)
+      resumeTimer = 0
+    }
     if (!frame) frame = requestAnimationFrame(paint)
   }
   const observer = new ResizeObserver(() => {
@@ -85,35 +90,35 @@ export function makePillar(
       if (ring.front !== front || dirty) changed = true
       ring.front = front
     }
-    const wheel = rings.find((r) => r.id === selected)!
+    const focus = rings.findIndex((r) => r.id === selected)
+    const wheel = rings[focus]
     rotor.style.transform = 'rotateY(' + -36 * wheel.angle + 'deg)'
     if (changed) onTurn(Object.fromEntries(rings.map((r) => [r.id, r.front])))
-    art.begin(elapsed, pulse)
+    art.begin(elapsed, pulse, rings.length)
     let y = 0
     for (const [i, r] of rings.entries()) {
       const h = pitch + (expanded - pitch) * r.open
-      const rad = radius + flange * r.open
+      const shape = projection(i, rings.length, focus, r.open, elapsed, pulse)
+      const { x, rad, gap, slope, lift } = shape
       const s = rad / 480
       if (reflow) {
-        const gap = 5 + r.open * 18
         r.node.style.height = (h - 2 * gap) / vertical / 10 + 'cqw'
-        r.node.style.setProperty('--y', (y + gap) / vertical / 10 + 'cqw')
+        r.node.style.setProperty('--y', (y + gap - lift) / vertical / 10 + 'cqw')
       }
       r.node.style.transform =
-        'translateY(var(--y)) rotateY(' +
-        (wheel.angle - r.angle) * 36 +
-        'deg) scale3d(' +
-        s +
-        ',1,' +
-        s +
-        ')'
-      art.ring(i, r.id, y, h, rad, r.angle, r.open)
+        // Undo the carrier rotation before placing the off-axis ring.
+        `rotateY(${wheel.angle * 36}deg) translate3d(${x / 10}cqw,var(--y),0) ` +
+        `skewY(${Math.atan(slope / vertical)}rad) rotateY(${-r.angle * 36}deg) scale3d(${s},1,${s})`
+      art.ring(i, r.id, y, h, shape, r.angle, r.open)
       y += h
     }
-    art.finish()
     dirty = false
-    if (visible && ((moving && !dragging) || settling || pulse > 0)) wake()
-    else last = 0
+    if (visible && (sail || settling || pulse > 0)) wake()
+    else {
+      last = 0
+      // Nothing changes during the pause after a manual selection.
+      if (moving && !dragging) resumeTimer = window.setTimeout(wake, Math.max(1, waitUntil - now))
+    }
   }
   return {
     layout(ids: string[], id: string) {
@@ -167,6 +172,7 @@ export function makePillar(
       wake()
     },
     destroy() {
+      window.clearTimeout(resumeTimer)
       cancelAnimationFrame(frame)
       observer.disconnect()
       art.film.dispose()
